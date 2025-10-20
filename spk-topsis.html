@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SPK TOPSIS - Pemilihan Smartphone </title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* small custom tweaks */
+    .card { @apply bg-white rounded-2xl p-4 shadow-lg; }
+    .small { font-size: .85rem; }
+    input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; background: #0ea5e9; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 2px rgba(14,165,233,.12); }
+    .modal-backdrop { background: rgba(2,6,23,0.55); }
+    /* table small better spacing */
+    table.min-w-full td, table.min-w-full th { padding: .5rem .75rem; }
+    /* sidebar fixed width on large screens */
+    .sidebar { width: 280px; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-sky-50 min-h-screen text-slate-800">
+
+  <!-- NAVBAR -->
+  <nav class="bg-white border-b shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <button id="toggle-sidebar" class="lg:hidden px-2 py-1 border rounded-lg">☰</button>
+        <div class="text-sky-700 font-semibold">SPK TOPSIS — Smartphone</div>
+        <div class="text-xs text-gray-500 ml-4 hidden md:inline"></div>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="text-sm text-gray-600 hidden sm:inline">Halo, <span id="user-email">User</span></div>
+        <button id="logout-btn" class="px-3 py-1 border rounded-lg">Keluar</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="flex">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar hidden lg:block h-screen sticky top-0 p-6 border-r">
+      <div class="mb-6">
+        <h3 class="text-sky-700 font-semibold text-lg">Dashboard</h3>
+        <div class="text-xs text-gray-500">SPK Pemilihan Smartphone (TOPSIS)</div>
+      </div>
+
+      <div class="space-y-3">
+        <button id="open-add" class="w-full text-left px-3 py-2 bg-sky-600 text-white rounded-lg shadow">+ Tambah Smartphone</button>
+        <button id="process-topsis" class="w-full text-left px-3 py-2 border rounded-lg">Proses TOPSIS</button>
+
+        <div class="pt-3 border-t"></div>
+
+        <div>
+          <label class="text-xs text-gray-600">Bobot kriteria</label>
+          <div id="weights-controls" class="space-y-2 mt-2 small"></div>
+        </div>
+
+        <div>
+          <label class="text-xs text-gray-600">Tipe kriteria</label>
+          <div id="types-controls" class="flex gap-2 flex-wrap mt-2 small"></div>
+        </div>
+
+        <div class="pt-3 border-t"></div>
+
+        <div class="flex gap-2">
+          <button id="export-csv" class="flex-1 px-3 py-2 bg-indigo-600 text-white rounded-lg">Export CSV</button>
+          <label for="import-csv-input" class="flex-1 text-center px-3 py-2 border rounded-lg cursor-pointer">Import CSV</label>
+          <input id="import-csv-input" type="file" accept=".csv,text/csv" class="hidden" />
+        </div>
+
+        <div class="pt-2">
+          <button id="reset-data" class="w-full px-3 py-2 border rounded-lg text-sm">Kosongkan Semua</button>
+          <button id="save-ds" class="w-full px-3 py-2 mt-2 border rounded-lg text-sm">Simpan</button>
+        </div>
+
+        <div class="text-xs text-gray-500 mt-3">7 kriteria: Harga, RAM, Kamera, Baterai, Penyimpanan, Layar, Performa.</div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 p-6">
+      <div class="max-w-7xl mx-auto">
+
+        <!-- controls top (mobile) -->
+        <div class="lg:hidden mb-4 flex gap-2">
+          <button id="m-open-add" class="flex-1 px-3 py-2 bg-sky-600 text-white rounded-lg">+ Tambah</button>
+          <button id="m-process" class="flex-1 px-3 py-2 border rounded-lg">Proses</button>
+          <button id="m-export" class="flex-1 px-3 py-2 border rounded-lg">Export</button>
+        </div>
+
+        <!-- SEARCH & INFO -->
+        <div class="mb-4 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3 w-full">
+            <input id="search-input" placeholder="Cari nama atau merek..." class="flex-1 rounded-lg border border-gray-200 p-2" />
+            <div class="text-sm text-gray-500"> <strong></strong>.</div>
+          </div>
+          <div class="text-xs text-gray-500"></div>
+        </div>
+
+        <!-- TOP RESULTS & CHART -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div class="lg:col-span-2 card">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-medium">Hasil TOPSIS (Preview)</h3>
+              <div class="text-sm text-gray-500"></div>
+            </div>
+            <div id="top-results" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+          </div>
+
+          <div class="card">
+            <h3 class="font-medium mb-2">Grafik Skor</h3>
+            <div class="h-48"><canvas id="chart" class="w-full h-48"></canvas></div>
+          </div>
+        </div>
+
+        <!-- DATA TABLE -->
+        <div class="card">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-medium">Daftar Smartphone</h3>
+            <div class="flex items-center gap-3">
+              <div class="text-sm text-gray-500" id="count-el">0 item</div>
+              <button id="export-csv-bottom" class="px-3 py-1 border rounded-lg text-sm">Export</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead class="text-left text-xs text-gray-600">
+                <tr>
+                  <th class="p-2">#</th>
+                  <th class="p-2">Nama</th>
+                  <th class="p-2">Merek</th>
+                  <th class="p-2">Harga</th>
+                  <th class="p-2">RAM</th>
+                  <th class="p-2">Kamera</th>
+                  <th class="p-2">Baterai</th>
+                  <th class="p-2">Storage</th>
+                  <th class="p-2">Layar</th>
+                  <th class="p-2">Perf</th>
+                  <th class="p-2">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="table-body" class="text-slate-700"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Add/Edit -->
+  <div id="modal" class="fixed inset-0 hidden items-center justify-center modal-backdrop z-40">
+    <div class="bg-white rounded-xl p-6 w-full max-w-2xl shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-title" class="text-lg font-semibold text-sky-700">Tambah Smartphone</h3>
+        <button id="close-modal" class="text-gray-500">✕</button>
+      </div>
+
+      <form id="phone-form" class="space-y-3">
+        <input type="hidden" id="phone-id" />
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-gray-600">Nama</label>
+            <input id="field-name" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" required />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Merek</label>
+            <input id="field-brand" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Harga (IDR)</label>
+            <input id="field-price" type="number" min="0" step="1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" placeholder="contoh: 4500000" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">RAM (GB)</label>
+            <input id="field-ram" type="number" min="0" step="1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Kamera (MP)</label>
+            <input id="field-camera" type="number" min="0" step="1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Baterai (mAh)</label>
+            <input id="field-battery" type="number" min="0" step="1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Penyimpanan (GB)</label>
+            <input id="field-storage" type="number" min="0" step="1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Layar (inch)</label>
+            <input id="field-screen" type="number" min="0" step="0.1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-600">Performa (0-100)</label>
+            <input id="field-performance" type="number" min="0" max="100" step="1" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="text-xs text-gray-600">Catatan (opsional)</label>
+            <input id="field-note" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-3">
+          <div class="text-xs text-gray-500">Form untuk mengisi 7 kriteria default.</div>
+          <div class="flex gap-2">
+            <button type="button" id="cancel-form" class="px-3 py-1 border rounded-lg">Batal</button>
+            <button type="submit" class="px-4 py-2 bg-sky-600 text-white rounded-lg">Simpan</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Results -->
+  <div id="modal-results" class="fixed inset-0 hidden items-center justify-center modal-backdrop z-50">
+    <div class="bg-white rounded-xl p-6 w-full max-w-4xl shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold text-sky-700">Hasil TOPSIS — Ranking Smartphone</h3>
+        <div class="flex items-center gap-2">
+          <button id="export-csv-results" class="px-3 py-1 border rounded text-sm">Export CSV</button>
+          <button id="close-results" class="px-3 py-1 border rounded">Tutup</button>
+        </div>
+      </div>
+
+      <div id="results-content" class="overflow-auto max-h-96"></div>
+    </div>
+  </div>
+
+  <!-- Login page (overlay when not logged in) -->
+  <div id="login-overlay" class="fixed inset-0 flex items-center justify-center z-60 bg-white">
+    <div class="w-full max-w-md p-8 card">
+      <center><h1 class="text-2xl font-semibold mb-2 text-sky-700">LOGIN SPK TOPSIS</h1></center>
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="text-xs text-gray-600">Email</label>
+          <input id="login-email" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+        </div>
+        <div>
+          <label class="text-xs text-gray-600">Password</label>
+          <input id="login-password" type="password" class="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+        </div>
+        <div class="flex items-center justify-between">
+          <center><button class="px-4 py-2 bg-sky-600 text-white rounded-lg">Masuk</button></center>
+          <button id="demo-btn" type="button" class="text-sky-600"></button>
+        </div>
+      </form>
+      <div class="text-xs text-gray-500 mt-3"> <strong></strong></div>
+    </div>
+  </div>
+
+  <script>
+  /***************
+   * SPK TOPSIS FINAL
+   * - dataset empty initially
+   * - 7 criteria: price, ram, camera, battery, storage, screen, performance
+   * - Export uses semicolon ';' for Excel-Indonesia compatibility
+   * - Import CSV can accept ';' or ','; header mapping case-insensitive
+   ***************/
+
+  // constants
+  const CRITERIA = ['price','ram','camera','battery','storage','screen','performance'];
+  const HEADER_LABELS = ['Nama','Merek','Harga','RAM','Kamera','Baterai','Penyimpanan','Layar','Performa','Catatan'];
+
+  // state
+  let dataset = load('spk_dataset') || []; // EMPTY default
+  let favorites = load('spk_favorites') || [];
+  let user = load('spk_user') || null;
+  let compareSelection = [];
+  let weights = load('spk_weights') || { price:0.20, ram:0.15, camera:0.20, battery:0.15, storage:0.10, screen:0.05, performance:0.15 };
+  let types = load('spk_types') || { price:'cost', ram:'benefit', camera:'benefit', battery:'benefit', storage:'benefit', screen:'benefit', performance:'benefit' };
+
+  // dom refs
+  const sidebar = document.getElementById('sidebar');
+  const toggleSidebar = document.getElementById('toggle-sidebar');
+  const mOpenAdd = document.getElementById('m-open-add');
+  const mProcess = document.getElementById('m-process');
+  const mExport = document.getElementById('m-export');
+  const userEmailEl = document.getElementById('user-email');
+  const loginOverlay = document.getElementById('login-overlay');
+
+  const openAddBtn = document.getElementById('open-add');
+  const processBtn = document.getElementById('process-topsis');
+  const exportCsvBtn = document.getElementById('export-csv');
+  const importInput = document.getElementById('import-csv-input');
+  const resetBtn = document.getElementById('reset-data');
+  const saveDsBtn = document.getElementById('save-ds');
+  const exportCsvBottom = document.getElementById('export-csv-bottom');
+
+  const searchInput = document.getElementById('search-input');
+  const topResultsEl = document.getElementById('top-results');
+  const chartCtx = document.getElementById('chart').getContext('2d');
+  const tableBody = document.getElementById('table-body');
+  const countEl = document.getElementById('count-el');
+
+  // modal refs
+  const modal = document.getElementById('modal');
+  const closeModal = document.getElementById('close-modal');
+  const phoneForm = document.getElementById('phone-form');
+  const cancelForm = document.getElementById('cancel-form');
+
+  const modalResults = document.getElementById('modal-results');
+  const resultsContent = document.getElementById('results-content');
+  const closeResults = document.getElementById('close-results');
+  const exportCsvResults = document.getElementById('export-csv-results');
+
+  // login refs
+  const loginForm = document.querySelector('#login-overlay #login-form');
+  const demoBtn = document.getElementById('demo-btn');
+  const logoutBtn = document.getElementById('logout-btn');
+
+  // chart
+  let scoreChart = null;
+
+  // helpers
+  function save(key,val){ localStorage.setItem(key, JSON.stringify(val)); }
+  function load(key){ try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+  function uid(){ return Date.now() + Math.floor(Math.random()*1000); }
+  function formatNumber(n){ return n?.toLocaleString?.() ?? n; }
+
+  // UI small handlers
+  toggleSidebar?.addEventListener('click', ()=> { sidebar.classList.toggle('hidden'); });
+  mOpenAdd?.addEventListener('click', ()=> openModalNew());
+  mProcess?.addEventListener('click', ()=> processBtn.click());
+  mExport?.addEventListener('click', ()=> exportCsvBtn.click());
+
+  // Login
+  loginForm.addEventListener('submit', e=>{
+    e.preventDefault();
+    const email = document.querySelector('#login-overlay #login-email').value.trim();
+    const pwd = document.querySelector('#login-overlay #login-password').value.trim();
+    if(!email || !pwd){ alert('Masukkan email & password (demo)'); return; }
+    user = { email }; save('spk_user', user); loginOverlay.classList.add('hidden'); userEmailEl.textContent = user.email; renderAll();
+  });
+  demoBtn.addEventListener('click', ()=> { document.querySelector('#login-overlay #login-email').value='demo@user'; document.querySelector('#login-overlay #login-password').value='demo'; });
+
+  logoutBtn.addEventListener('click', ()=> {
+    if(confirm('Keluar dan hapus sesi demo?')){ localStorage.removeItem('spk_user'); user=null; loginOverlay.classList.remove('hidden'); }
+  });
+
+  // Setup weight & type controls
+  function renderWeightControls(){
+    const container = document.getElementById('weights-controls'); container.innerHTML='';
+    CRITERIA.forEach(k=>{
+      const row = document.createElement('div'); row.className='flex items-center gap-2';
+      row.innerHTML = `<div class="w-24 text-xs capitalize">${k}</div>
+        <input type="range" min="0" max="1" step="0.01" data-key="${k}" value="${weights[k] ?? 0.1}" />
+        <div class="w-12 text-xs text-right small value">${(weights[k] ?? 0.1).toFixed(2)}</div>`;
+      container.appendChild(row);
+      const input = row.querySelector('input');
+      input.addEventListener('input', e=>{
+        const key = e.target.dataset.key; weights[key]=parseFloat(e.target.value); row.querySelector('.value').textContent=weights[key].toFixed(2); save('spk_weights', weights); renderResults();
+      });
+    });
+  }
+
+  function renderTypesControls(){
+    const container = document.getElementById('types-controls'); container.innerHTML='';
+    CRITERIA.forEach(k=>{
+      const wrap = document.createElement('div'); wrap.className='text-xs';
+      wrap.innerHTML = `<div class="font-medium capitalize">${k}</div>
+        <select data-key="${k}" class="mt-1 block rounded-lg p-1 border small"><option value="benefit">Benefit</option><option value="cost">Cost</option></select>`;
+      container.appendChild(wrap);
+      const sel = wrap.querySelector('select'); sel.value = types[k] || 'benefit';
+      sel.addEventListener('change', e=>{ types[e.target.dataset.key] = e.target.value; save('spk_types', types); renderResults(); });
+    });
+  }
+
+  // Modal add/edit
+  openAddBtn.addEventListener('click', ()=> openModalNew());
+  closeModal.addEventListener('click', ()=> closeModalFn());
+  cancelForm.addEventListener('click', ()=> closeModalFn());
+
+  function openModalNew(){
+    document.getElementById('modal-title').textContent = 'Tambah Smartphone';
+    phoneForm.reset();
+    document.getElementById('phone-id').value = '';
+    showModal();
+  }
+
+  function openModalEdit(item){
+    document.getElementById('modal-title').textContent = 'Edit Smartphone';
+    showModal();
+    document.getElementById('phone-id').value = item.id;
+    document.getElementById('field-name').value = item.name || '';
+    document.getElementById('field-brand').value = item.brand || '';
+    document.getElementById('field-price').value = item.price || '';
+    document.getElementById('field-ram').value = item.ram || '';
+    document.getElementById('field-camera').value = item.camera || '';
+    document.getElementById('field-battery').value = item.battery || '';
+    document.getElementById('field-storage').value = item.storage || '';
+    document.getElementById('field-screen').value = item.screen || '';
+    document.getElementById('field-performance').value = item.performance || '';
+    document.getElementById('field-note').value = item.note || '';
+  }
+
+  function showModal(){ modal.classList.remove('hidden'); modal.classList.add('flex'); document.body.classList.add('overflow-hidden'); }
+  function closeModalFn(){ modal.classList.add('hidden'); modal.classList.remove('flex'); document.body.classList.remove('overflow-hidden'); }
+
+  phoneForm.addEventListener('submit', e=>{
+    e.preventDefault();
+    const id = document.getElementById('phone-id').value;
+    const payload = {
+      name: document.getElementById('field-name').value.trim(),
+      brand: document.getElementById('field-brand').value.trim(),
+      price: Number(document.getElementById('field-price').value) || 0,
+      ram: Number(document.getElementById('field-ram').value) || 0,
+      camera: Number(document.getElementById('field-camera').value) || 0,
+      battery: Number(document.getElementById('field-battery').value) || 0,
+      storage: Number(document.getElementById('field-storage').value) || 0,
+      screen: Number(document.getElementById('field-screen').value) || 0,
+      performance: Number(document.getElementById('field-performance').value) || 0,
+      note: document.getElementById('field-note').value.trim() || ''
+    };
+
+    if(!payload.name){ alert('Nama harus diisi'); return; }
+
+    if(id){
+      const idx = dataset.findIndex(x=>String(x.id) === String(id));
+      if(idx >= 0) dataset[idx] = { ...dataset[idx], ...payload, id: dataset[idx].id };
+    } else {
+      dataset.unshift({ id: uid(), ...payload });
+    }
+    save('spk_dataset', dataset);
+    closeModalFn();
+    renderAll();
+  });
+
+  // Reset, Save
+  resetBtn.addEventListener('click', ()=>{
+    if(confirm('Kosongkan semua data?')){ dataset = []; favorites=[]; compareSelection=[]; save('spk_dataset', dataset); save('spk_favorites', favorites); renderAll(); }
+  });
+  saveDsBtn.addEventListener('click', ()=>{ save('spk_dataset', dataset); save('spk_weights', weights); save('spk_types', types); alert('Disimpan ke localStorage'); });
+
+  // Search
+  searchInput.addEventListener('input', renderAll);
+
+  // Export CSV (main) - exports full dataset with header; separator = ';' for Excel-Indonesia
+  function exportCSVFile(rows, filename='spk_smartphone_export.csv'){
+    if(!rows || rows.length === 0){ alert('Tidak ada data untuk diekspor'); return; }
+    // Build lines with semicolon separator
+    const header = HEADER_LABELS.join(';');
+    const lines = rows.map(r => {
+      // sanitize (escape ;) by replacing with comma
+      const name = String(r.name || '').replace(/;/g, ',');
+      const brand = String(r.brand || '').replace(/;/g, ',');
+      const note = String(r.note || '').replace(/;/g, ',');
+      return [name, brand, r.price, r.ram, r.camera, r.battery, r.storage, r.screen, r.performance, note].join(';');
+    });
+    const csv = [header, ...lines].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+  }
+
+  exportCsvBtn.addEventListener('click', ()=> exportCSVFile(dataset, 'spk_data_all.csv'));
+  exportCsvBottom.addEventListener('click', ()=> exportCSVFile(dataset, 'spk_data_all.csv'));
+
+  // Export from results popup
+  exportCsvResults.addEventListener('click', ()=>{
+    const results = computeTOPSIS(dataset, weights, types);
+    if(!results || results.length === 0){ alert('Tidak ada hasil untuk diekspor'); return; }
+    const rows = results.map(r => ({ rank: r.rank, name: r.name, score: r.score.toFixed(4), price: r.original.price, ram: r.original.ram }));
+    // build CSV semicolon: Rank;Name;Score;Price;RAM
+    const header = ['Rank','Nama','Skor','Harga','RAM'].join(';');
+    const lines = rows.map(r => [r.rank, r.name.replace(/;/g,','), r.score, r.price, r.ram].join(';'));
+    const csv = [header, ...lines].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'spk_results.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  // Import CSV (file input)
+  importInput.addEventListener('change', (ev)=>{
+    const file = ev.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e){
+      const text = e.target.result;
+      try {
+        const parsed = parseCSVFlexible(text);
+        if(parsed.length === 0){ alert('File kosong atau tidak berisi header yang dikenali'); return; }
+        // Map parsed rows into dataset entries
+        const mapped = parsed.map(row => ({
+          id: uid(),
+          name: row['nama'] || row['name'] || '',
+          brand: row['merek'] || row['brand'] || '',
+          price: toNumber(row['harga'] || row['price'] || 0),
+          ram: toNumber(row['ram'] || 0),
+          camera: toNumber(row['kamera'] || row['camera'] || 0),
+          battery: toNumber(row['baterai'] || row['battery'] || 0),
+          storage: toNumber(row['penyimpanan'] || row['storage'] || 0),
+          screen: toNumber(row['layar'] || row['screen'] || 0),
+          performance: toNumber(row['performa'] || row['performance'] || 0),
+          note: row['catatan'] || row['note'] || ''
+        }));
+        // append to existing dataset (ask user)
+        if(confirm(`Impor ${mapped.length} baris. Tambah ke dataset saat ini? (OK = tambah, Cancel = ganti seluruh dataset)`)){
+          dataset = mapped.concat(dataset);
+        } else {
+          dataset = mapped;
+        }
+        save('spk_dataset', dataset); renderAll(); alert('Impor selesai');
+      } catch(err){
+        console.error(err); alert('Gagal membaca file CSV: ' + err.message);
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
+    // reset input
+    ev.target.value = '';
+  });
+
+  // flexible CSV parser: detect sep (; or ,), parse header, return array of objects with lowercase keys
+  function parseCSVFlexible(text){
+    // normalize line endings
+    const lines = text.replace(/\r/g,'').split('\n').filter(l=>l.trim().length>0);
+    if(lines.length === 0) return [];
+    // detect separator by header line: prefer ';' if present, else ','
+    const headerLine = lines[0];
+    const sep = headerLine.includes(';') ? ';' : (headerLine.includes(',') ? ',' : ';');
+    const headers = headerLine.split(sep).map(h => h.trim().toLowerCase());
+    const rows = [];
+    for(let i=1;i<lines.length;i++){
+      const cols = lines[i].split(sep).map(c => c.trim());
+      const obj = {};
+      for(let j=0;j<headers.length;j++){
+        obj[headers[j]] = cols[j] !== undefined ? cols[j] : '';
+      }
+      rows.push(obj);
+    }
+    return rows;
+  }
+
+  function toNumber(v){
+    if(v === null || v === undefined) return 0;
+    if(typeof v === 'number') return v;
+    // remove dots or commas as thousand separators, replace comma decimal with dot
+    let s = String(v).trim().replace(/\./g,'').replace(/,/g,'.');
+    // remove any non-numeric except dot and minus
+    s = s.replace(/[^\d\.\-]/g,'');
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  // Process TOPSIS & show popup
+  processBtn.addEventListener('click', ()=> {
+    const results = computeTOPSIS(dataset, weights, types);
+    showResultsPopup(results);
+  });
+  closeResults.addEventListener('click', ()=> { modalResults.classList.add('hidden'); modalResults.classList.remove('flex'); });
+  exportCsvResults.addEventListener('click', ()=> { document.getElementById('export-csv-results').click(); });
+
+  function showResultsPopup(results){
+    let html = '';
+    if(!results || results.length === 0){
+      html = '<div class="text-sm text-gray-500">Tidak ada data untuk diproses.</div>';
+    } else {
+      html = `<div class="overflow-auto"><table class="min-w-full text-sm"><thead><tr class="text-left text-xs text-gray-600"><th class="p-2">Rank</th><th class="p-2">Nama</th><th class="p-2">Skor</th><th class="p-2">Harga</th><th class="p-2">RAM</th><th class="p-2">Kamera</th><th class="p-2">Baterai</th><th class="p-2">Storage</th><th class="p-2">Layar</th><th class="p-2">Perf</th></tr></thead><tbody>`;
+      results.forEach(r=>{
+        html += `<tr class="border-t"><td class="p-2">${r.rank}</td><td class="p-2 font-medium">${r.name}</td><td class="p-2">${r.score.toFixed(4)}</td><td class="p-2">Rp ${formatNumber(r.original.price)}</td><td class="p-2">${r.original.ram ?? '-'}</td><td class="p-2">${r.original.camera ?? '-'}</td><td class="p-2">${r.original.battery ?? '-'}</td><td class="p-2">${r.original.storage ?? '-'}</td><td class="p-2">${r.original.screen ?? '-'}</td><td class="p-2">${r.original.performance ?? '-'}</td></tr>`;
+      });
+      html += '</tbody></table></div>';
+    }
+    resultsContent.innerHTML = html;
+    modalResults.classList.remove('hidden'); modalResults.classList.add('flex');
+  }
+
+  // Render list & preview results
+  function renderAll(){
+    renderWeightControls(); renderTypesControls(); renderPhoneList(); renderResults(); renderCompare();
+  }
+
+  function renderPhoneList(){
+    const q = searchInput.value.trim().toLowerCase();
+    const filtered = dataset.filter(d => (d.name + ' ' + (d.brand||'')).toLowerCase().includes(q));
+    tableBody.innerHTML = '';
+    countEl.textContent = `${filtered.length} item`;
+    filtered.forEach((item, idx)=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="p-2">${idx+1}</td>
+        <td class="p-2 font-medium">${item.name}</td>
+        <td class="p-2">${item.brand || '-'}</td>
+        <td class="p-2">Rp ${formatNumber(item.price)}</td>
+        <td class="p-2">${item.ram ?? '-'}</td>
+        <td class="p-2">${item.camera ?? '-'}</td>
+        <td class="p-2">${item.battery ?? '-'}</td>
+        <td class="p-2">${item.storage ?? '-'}</td>
+        <td class="p-2">${item.screen ?? '-'}</td>
+        <td class="p-2">${item.performance ?? '-'}</td>
+        <td class="p-2"><div class="flex gap-2"><button class="edit px-2 py-1 border rounded text-xs">Edit</button><button class="del px-2 py-1 border rounded text-xs">Hapus</button></div></td>`;
+      // actions
+      tr.querySelector('.edit').addEventListener('click', ()=> openModalEdit(item));
+      tr.querySelector('.del').addEventListener('click', ()=> {
+        if(confirm('Hapus item ini?')){ dataset = dataset.filter(x=>x.id !== item.id); save('spk_dataset', dataset); renderAll(); }
+      });
+      tableBody.appendChild(tr);
+    });
+  }
+
+  function renderResults(){
+    const results = computeTOPSIS(dataset, weights, types);
+    topResultsEl.innerHTML = '';
+    if(!results || results.length === 0){ topResultsEl.innerHTML = '<div class="text-sm text-gray-500">Belum ada data</div>'; renderChart([]); return; }
+    results.slice(0,3).forEach(r=>{
+      const card = document.createElement('div'); card.className = 'p-3 border rounded-lg flex flex-col gap-2';
+      card.innerHTML = `<div class="flex items-start justify-between"><div><div class="font-semibold">${r.name}</div><div class="text-xs text-gray-500">Skor: ${r.score.toFixed(4)} • #${r.rank}</div></div></div><div class="text-sm text-gray-600">Harga: Rp ${formatNumber(r.original.price)} • Perf: ${r.original.performance ?? '-'}</div>`;
+      topResultsEl.appendChild(card);
+    });
+    renderChart(results.slice(0,8));
+  }
+
+  function renderChart(results){
+    const labels = results.map(r=>r.name);
+    const data = results.map(r=> +(r.score*100).toFixed(2));
+    if(scoreChart) scoreChart.destroy();
+    scoreChart = new Chart(chartCtx, { type:'bar', data:{ labels, datasets:[{ label:'Skor (×100)', data }] }, options:{ responsive:true, maintainAspectRatio:false, scales:{ y:{ beginAtZero:true } } } });
+  }
+
+  function renderCompare(){ /* kept for future extension */ }
+
+  // TOPSIS algorithm
+  function computeTOPSIS(datasetInput, weightsInput, typesInput){
+    if(!datasetInput || datasetInput.length === 0) return [];
+    const data = datasetInput.slice();
+    const criteria = CRITERIA.slice();
+
+    // Build matrix (numbers)
+    const matrix = data.map(d => criteria.map(c => Number(d[c] ?? 0)));
+
+    // Normalize weights
+    const wArr = criteria.map(c => Number(weightsInput[c] || 0));
+    const wSum = wArr.reduce((s,x)=>s+x,0) || 1;
+    const wNorm = wArr.map(x=> x / wSum);
+
+    // Vector normalization
+    const denom = criteria.map((_,j) => Math.sqrt(matrix.reduce((s,row)=> s + Math.pow(row[j]||0,2), 0)) || 1);
+    const norm = matrix.map(row => row.map((val,j) => (val || 0) / denom[j] ));
+
+    // Weighted normalized
+    const weighted = norm.map(row => row.map((v,j) => v * wNorm[j]));
+
+    // Ideal best & worst
+    const idealBest = criteria.map((c,j) => {
+      const col = weighted.map(r=>r[j]);
+      return typesInput[c] === 'benefit' ? Math.max(...col) : Math.min(...col);
+    });
+    const idealWorst = criteria.map((c,j) => {
+      const col = weighted.map(r=>r[j]);
+      return typesInput[c] === 'benefit' ? Math.min(...col) : Math.max(...col);
+    });
+
+    // Distances
+    const distances = weighted.map(row => {
+      const dPlus = Math.sqrt(row.reduce((s,v,i)=> s + Math.pow(v - idealBest[i],2), 0));
+      const dMinus = Math.sqrt(row.reduce((s,v,i)=> s + Math.pow(v - idealWorst[i],2), 0));
+      return { dPlus, dMinus };
+    });
+
+    // Closeness coefficient
+    const cc = distances.map(d => d.dMinus / (d.dPlus + d.dMinus + 1e-12));
+
+    const res = data.map((d,i) => ({ id: d.id, name: d.name, score: cc[i], original: d }));
+    const sorted = [...res].sort((a,b)=> b.score - a.score);
+    sorted.forEach((r,idx)=> r.rank = idx+1);
+    const final = res.map(r => ({ ...r, rank: sorted.find(x=>x.id===r.id).rank }));
+    return final.sort((a,b)=> a.rank - b.rank);
+  }
+
+  // initial render & login logic
+  function init(){
+    if(user){ loginOverlay.classList.add('hidden'); userEmailEl.textContent = user.email; } else { loginOverlay.classList.remove('hidden'); }
+    renderAll();
+  }
+
+  init();
+
+  // persist on unload
+  window.addEventListener('beforeunload', ()=>{ save('spk_dataset', dataset); save('spk_weights', weights); save('spk_types', types); save('spk_favorites', favorites); });
+
+  </script>
+</body>
+</html>
